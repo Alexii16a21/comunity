@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Comunidad</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Karla:wght@400;800&display=swap" rel="stylesheet">
+<style>
+:root{--fondo:#1b0a2e;--fondo2:#4a1450;--texto:#fff4f8;--rosa:#ff3d81;--oro:#ffd23f;--tarjeta:rgba(255,255,255,.12);--borde:rgba(255,255,255,.28);--tinta:#3a1030}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(circle at 20% 0,var(--fondo2),var(--fondo) 60%) var(--fondo);color:var(--texto);font:17px/1.4 Karla,sans-serif;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+#app{max-width:560px;height:100%;margin:auto;display:flex;flex-direction:column;padding:0 16px}
+h1{font:700 2.8rem/1 Caveat,cursive;margin:14px 0 6px;color:var(--oro);text-shadow:0 0 18px var(--rosa)}
+header{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--borde)}
+header h1{font-size:2rem;margin:0}
+header div{display:flex;gap:14px}
+label{display:block;margin-top:14px;font-weight:800}
+input,select{width:100%;font:inherit;padding:12px;border-radius:12px;border:2px solid var(--borde);background:rgba(0,0,0,.3);color:var(--texto);margin-top:6px}
+select option{color:#000}
+.chk{display:flex;gap:10px;align-items:flex-start;font-weight:400}
+.chk input{width:auto;margin-top:5px}
+.principal{width:100%;margin-top:16px;padding:14px;border:0;border-radius:14px;background:var(--rosa);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+.sala{width:100%;margin-top:12px;padding:16px;border-radius:14px;border:2px solid var(--borde);background:var(--tarjeta);color:inherit;font:inherit;font-weight:800;font-size:1.1rem;text-align:left;cursor:pointer}
+.sala:hover{border-color:var(--oro)}
+.norma{margin:14px 0 0;padding:12px;border-radius:12px;background:var(--tarjeta);font-size:.92rem}
+.aviso{color:var(--oro);font-weight:800;min-height:1.5em;margin:8px 0 0}
+.link{color:var(--oro);font-weight:800;background:none;border:0;font:inherit;cursor:pointer;padding:0}
+#lista{flex:1;overflow-y:auto;padding:12px 0;display:flex;flex-direction:column;gap:8px}
+.b{max-width:82%;padding:8px 12px;border-radius:16px;overflow-wrap:anywhere;white-space:pre-wrap}
+.mia{align-self:flex-end;background:var(--rosa);border-bottom-right-radius:4px}
+.otra{align-self:flex-start;background:var(--tarjeta);border-bottom-left-radius:4px}
+.nom{font-size:.8rem;font-weight:800;color:var(--oro)}
+.acc{display:flex;gap:12px;font-size:.72rem;margin-top:3px}
+.acc button{opacity:.65}
+footer{padding:8px 0 12px;border-top:1px solid var(--borde)}
+.fila{display:flex;gap:8px}
+.fila input{flex:1;min-width:0;border-radius:24px;margin:0}
+.enviar{padding:0 20px;border:0;border-radius:24px;background:var(--rosa);color:#fff;font:inherit;font-weight:800;cursor:pointer}
+:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Pega aquí los mismos datos de Supabase que usaste en los otros juegos
+const URL_SB = "https://jvkocqvrleetgiueuhss.supabase.co";
+const CLAVE_ANON = "sb_publishable_QBabMNJdjcEWxlMRo-8Hnw_ALVvjWJt";
+const db = URL_SB ? supabase.createClient(URL_SB, CLAVE_ANON) : null;
+const SALAS = {parejas: "💞 Parejas a distancia", consejos: "💌 Consejos de amor", libre: "💬 Charla libre"};
+const app = document.getElementById("app");
+let bloqueados = JSON.parse(localStorage.getItem("bloqueados") || "[]"), timer, apodo = "";
+
+function el(tag, texto, clase, padre) {
+  const e = document.createElement(tag);
+  if (texto) e.textContent = texto;
+  if (clase) e.className = clase;
+  (padre || app).append(e);
+  return e;
+}
+function limpiar() { clearInterval(timer); app.textContent = ""; }
+async function rpc(fn, args) { const {data, error} = await db.rpc(fn, args || {}); if (error) throw error; return data; }
+function campo(etiqueta, tipo, padre, max) { const l = el("label", etiqueta, "", padre); const i = el("input", "", "", l); i.type = tipo; if (max) i.maxLength = max; return i; }
+
+async function arrancar() {
+  if (!db) { limpiar(); el("h1", "Comunidad"); el("p", "Falta conectar Supabase: pega la URL y la clave en el archivo.", "norma"); return; }
+  const {data} = await db.auth.getSession();
+  if (!data.session) return acceso(false);
+  try { apodo = await rpc("mi_perfil"); } catch { apodo = null; }
+  apodo ? salas() : elegirApodo();
+}
+
+function acceso(crear) {
+  limpiar();
+  el("h1", "Comunidad");
+  el("p", crear ? "Crea tu cuenta para conversar con otras personas." : "Inicia sesión para entrar al chat.");
+  const correo = campo("Correo", "email"), clave = campo("Contraseña (mínimo 6 caracteres)", "password");
+  correo.autocomplete = "email"; clave.autocomplete = crear ? "new-password" : "current-password";
+  const av = el("p", "", "aviso");
+  const b = el("button", crear ? "Crear cuenta" : "Entrar", "principal");
+  b.onclick = async () => {
+    if (!correo.value.includes("@") || clave.value.length < 6) { av.textContent = "Revisa el correo y usa una contraseña de 6 o más caracteres."; return; }
+    b.disabled = true; av.textContent = "";
+    const args = {email: correo.value.trim(), password: clave.value};
+    const {data, error} = crear ? await db.auth.signUp(args) : await db.auth.signInWithPassword(args);
+    b.disabled = false;
+    if (error) av.textContent = /confirm/i.test(error.message) ? "Primero confirma tu correo (revisa tu bandeja)." : crear ? "No se pudo crear la cuenta. ¿Ya tienes una con ese correo?" : "Correo o contraseña incorrectos.";
+    else if (crear && !data.session) av.textContent = "Te enviamos un correo para confirmar tu cuenta. Después vuelve aquí e inicia sesión.";
+    else arrancar();
+  };
+  const c = el("button", crear ? "¿Ya tienes cuenta? Inicia sesión" : "¿No tienes cuenta? Créala", "link"); c.style.marginTop = "16px";
+  c.onclick = () => acceso(!crear);
+}
+
+function elegirApodo() {
+  limpiar();
+  el("h1", "Elige tu apodo");
+  el("p", "Así te verán los demás. No uses tu nombre completo ni datos personales.");
+  const ap = campo("Apodo (2 a 20 letras)", "text", app, 20);
+  const l = el("label", "", "chk"); const ck = el("input", "", "", l); ck.type = "checkbox";
+  el("span", "Confirmo que tengo 18 años o más y que respetaré las normas.", "", l);
+  el("div", "Normas: sé respetuoso, no compartas teléfono ni dirección, y no envíes contenido ofensivo. Los mensajes que varias personas reporten se ocultan, y quien los acumule pierde el acceso.", "norma");
+  const av = el("p", "", "aviso");
+  const b = el("button", "Guardar y continuar", "principal");
+  b.onclick = async () => {
+    const n = ap.value.trim();
+    if (n.length < 2) { av.textContent = "Escribe un apodo de al menos 2 letras."; return; }
+    if (!ck.checked) { av.textContent = "Debes confirmar que tienes 18 años o más."; return; }
+    try { await rpc("crear_perfil", {p_apodo: n}); apodo = n; salas(); }
+    catch (e) { av.textContent = e.code === "23505" ? "Ese apodo ya existe. Prueba con otro." : "No se pudo guardar. Inténtalo otra vez."; }
+  };
+}
+
+function salas() {
+  limpiar();
+  const h = el("header"); el("h1", "Hola, " + apodo, "", h);
+  const s = el("button", "Salir", "link", h);
+  s.onclick = async () => { await db.auth.signOut(); acceso(false); };
+  el("p", "Elige una sala para conversar:");
+  Object.entries(SALAS).forEach(([k, v]) => { const b = el("button", v, "sala"); b.onclick = () => sala(k); });
+}
+
+function sala(clave) {
+  limpiar();
+  const h = el("header"); el("h1", SALAS[clave], "", h);
+  const s = el("button", "← Salas", "link", h); s.onclick = salas;
+  const lista = el("div", "", ""); lista.id = "lista"; lista.setAttribute("aria-live", "polite");
+  const vacio = el("p", "Aún no hay mensajes. ¡Sé la primera persona en saludar! 👋", "norma", lista);
+  const pie = el("footer"); const av = el("div", "", "aviso", pie);
+  const fila = el("div", "", "fila", pie);
+  const inp = el("input", "", "", fila); inp.placeholder = "Escribe un mensaje"; inp.maxLength = 300; inp.setAttribute("aria-label", "Mensaje");
+  const bt = el("button", "Enviar", "enviar", fila);
+  let ultimo = 0, enviando = false;
+
+  function pintar(m) {
+    if (bloqueados.includes(m.quien)) return;
+    vacio.remove();
+    const b = el("div", "", "b " + (m.mio ? "mia" : "otra"), lista); b.dataset.quien = m.quien;
+    if (!m.mio) el("div", m.apodo, "nom", b);
+    el("div", m.texto, "", b);
+    if (!m.mio) {
+      const a = el("div", "", "acc", b);
+      const r = el("button", "Reportar", "link", a);
+      r.onclick = async () => { r.disabled = true; try { await rpc("reportar", {p_id: m.id}); r.textContent = "Reportado ✓"; } catch { r.disabled = false; } };
+      const x = el("button", "Bloquear", "link", a);
+      x.onclick = () => {
+        bloqueados.push(m.quien); localStorage.setItem("bloqueados", JSON.stringify(bloqueados));
+        lista.querySelectorAll('[data-quien="' + m.quien + '"]').forEach(e => e.remove());
+      };
+    }
+  }
+  async function cargar() {
+    const n = await rpc("leer_sala", {p_sala: clave, p_desde: ultimo});
+    if (!n.length) return;
+    n.forEach(pintar); ultimo = n[n.length - 1].id; lista.scrollTop = lista.scrollHeight;
+  }
+  async function mandar() {
+    const t = inp.value.trim();
+    if (!t || enviando) return;
+    enviando = true; av.textContent = "";
+    try { await rpc("enviar_sala", {p_sala: clave, p_texto: t}); inp.value = ""; await cargar(); }
+    catch (e) {
+      const m = String(e.message);
+      av.textContent = m.includes("rapido") ? "Más despacio, espera un segundo." : m.includes("bloqueado") ? "Tu cuenta no puede escribir por reportes de otras personas." : m.includes("sin_") ? "Tu sesión terminó. Vuelve a iniciar sesión." : "No se pudo enviar. Inténtalo otra vez.";
+    }
+    enviando = false; inp.focus();
+  }
+  bt.onclick = mandar; inp.onkeydown = e => { if (e.key === "Enter") mandar(); };
+  cargar().catch(() => {});
+  timer = setInterval(() => { if (!document.hidden) cargar().catch(() => {}); }, 3000);
+}
+arrancar();
+</script>
+</body>
+</html>
